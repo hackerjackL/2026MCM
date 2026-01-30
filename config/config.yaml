@@ -1,0 +1,24 @@
+# Global Experiment Settings
+reproducibility:
+  seed: 42
+  environment: "2026_MCM_Problem_A"
+
+# Battery Specifications (Panasonic 18650PF)
+battery:
+  nominal_capacity_mah: 2900
+  nominal_voltage_v: 3.6
+  cutoff_voltage_v: 2.5
+  max_voltage_v: 4.2
+
+# Preprocessing Settings
+preprocessing:
+  sg_filter_window: 11
+  sg_filter_polyorder: 3
+  sampling_rate_hz: 1.0
+  temp_range: [-20, -10, 0, 10, 25]
+
+# Data Paths
+paths:
+  raw_data_dir: "data/raw"
+  processed_data_dir: "data/processed"
+  results_dir: "results"

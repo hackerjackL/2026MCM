@@ -1,0 +1,9 @@
+--- Comprehensive Results ---
+Standard Standby: TTE = 10.00 hours (Final SOC: 0.9421)
+Background 'Storm' (High Sync): TTE = 10.00 hours (Final SOC: 0.9422)
+Outdoor Navigation (GPS + Bright): TTE = 4.80 hours (Final SOC: 0.0007)
+Video Streaming (HD + WiFi): TTE = 8.79 hours (Final SOC: 0.0009)
+Heavy Gaming (Max Load + 5G): TTE = 3.27 hours (Final SOC: 0.0015)
+Cold Emergency (-15°C + Weak Signal): TTE = 3.97 hours (Final SOC: 0.0012)
+4K Video Recording (Thermal Peak): TTE = 2.90 hours (Final SOC: 0.0004)
+Heatwave Gaming (50°C + Throttling): TTE = 6.02 hours (Final SOC: 0.0014)

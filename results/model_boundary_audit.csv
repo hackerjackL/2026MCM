@@ -1,0 +1,6 @@
+Temperature (C),Estimated RMSE (%),Performance Level
+-20,2.23,Fair (High Non-linearity)
+-10,2.18,Fair (High Non-linearity)
+0,0.75,Good
+10,0.85,Good
+25,0.31,Excellent

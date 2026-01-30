@@ -1,0 +1,8 @@
+Category,Parameter,Source File,Method
+OCV,OCV vs SOC,"Panasonic 18650PF Data/25degC/C20 OCV Test_C20_25dC.mat",C/20 low current discharge
+ECM,R0 (Internal Resistance),"Panasonic 18650PF Data/{Temp}/5 pulse disch/HPPC.mat",10s pulse delta V / delta I
+ECM,Rp (Polarization R),"Panasonic 18650PF Data/{Temp}/5 pulse disch/HPPC.mat",Relaxation curve fitting
+ECM,Cp (Polarization C),"Panasonic 18650PF Data/{Temp}/5 pulse disch/HPPC.mat",Time constant identification
+Aging,SoH (Capacity Fade),"nature数据集(1).pdf",SEI growth and capacity retention curves
+Uncertainty,Gaussian Noise,"Panasonic 18650PF Data Drive Cycles",Experimental sensor noise statistics
+TTE,Time-to-Empty Validation,"Panasonic 18650PF Data/25degC/Drive Cycles/UDDS.mat",Full cycle discharge comparison

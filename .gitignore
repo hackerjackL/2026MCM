@@ -1,0 +1,24 @@
+# Data
+data/raw/
+松下数据集.zip
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.env
+
+# IDE
+.trae/*
+!.trae/documents/
+
+# Logs and Temps
+*.log
+results/*.log
+err.txt
+out.txt
+test.png
+
+# OS
+.DS_Store
+Thumbs.db
