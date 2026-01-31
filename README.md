@@ -1,6 +1,6 @@
 # 2026 MCM Problem A: Smart Battery Modeling - Reproduction Guide
 
-## 🚀 Quick Start (One-Click Reproduction)
+## Quick Start
 
 To ensure consistent results across all team members, please follow these strict steps:
 
@@ -28,44 +28,43 @@ python scripts/preprocess.py
 ```
 *Output*: Check `results/consistency_check.log`. The MD5 checksum of `processed_params.json` MUST match the team's shared hash.
 
-### 4. Run Full Validation Suite
-Execute the comprehensive validation and optimization experiments:
+### 4. Run Winning Pipeline
 ```bash
-# Multi-scenario validation (GPS, Background, Streaming, etc.)
-python run_p7_comprehensive.py
-
-# Advanced Analysis (Aging, Uncertainty, Strategy, Generalization)
-python run_p7_aging_impact.py
-python run_p7_uncertainty.py
-python run_p7_saving_strategy.py
-python run_p7_generalization.py
-
-# Export all data to CSV
+python experiments/run_final_simulation.py
 python scripts/export_all_results.py
 ```
-*Output*: Final consolidated data in `results/final_experiment_results.csv`.
+Output goes into `results/`.
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 ```
 .
 ├── core/
-│   ├── battery_model.py   # ECM + ODE Physics Engine (Includes Throttling & SoH)
-│   └── ode_solver.py      # High-precision LSODA Solver
-├── modules/
-│   └── power_components.py # Hardware Modules (Screen, CPU, GPS, etc.)
-├── ai/
-│   └── pinn_model.py      # Physics-Informed Neural Network Logic
+│   └── torch_engine/
+│       ├── battery_model_torch.py   # White-box electro-thermal 2RC model (GPU)
+│       ├── ekf_torch.py             # EKF (optional) for SOC/Temp estimation
+│       └── power_model_torch.py     # White-box smartphone power mapping (GPU)
+├── experiments/
+│   └── run_final_simulation.py      # Thermal + TTE + UQ + Sobol + recommendations
 ├── scripts/
 │   ├── preprocess.py      # Data identification from Panasonic MAT files
 │   └── export_all_results.py # Final CSV consolidation
 ├── results/               # All Plots (PNG), Audit Logs (TXT), and CSVs
-├── 2026_MCM_Problem_A_Executive_Summary.md # Summary Sheet
+├── docs/                               # Paper docs and contest materials
 └── requirements.txt       # Pinned library versions
 ```
 
-## ⚠️ Collaboration Rules
+## Outputs (results/)
+
+- `thermal_coupling.png`: self-heating under sustained load
+- `tte_uncertainty.png`: uncertainty histogram for TTE
+- `sobol_sensitivity.png`: global sensitivity indices
+- `recommendations.csv`: ranked interventions and gains
+- `final_report.json`: traceable numbers for paper tables/figures
+- `final_experiment_results.csv`: consolidated CSV for write-up
+
+## Collaboration Rules
 1. **Never commit large data files** to Git. Use the shared drive link for `data/raw/`.
 2. **Always run from root**: Do not `cd scripts` before running. Use `python scripts/xxx.py`.
 3. **Reproducibility Check**: Before pushing code, ensure `preprocess.py` produces the exact same MD5 hash.

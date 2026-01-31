@@ -1,8 +1,8 @@
-numpy==1.24.3
-scipy==1.10.1
+numpy==1.26.4
+scipy==1.13.1
 pandas==2.0.2
 matplotlib==3.7.1
 torch==2.0.1
 pyyaml==6.0
-scikit-learn==1.2.2
-h5py==3.8.0
+salib==1.4.7
+tqdm==4.67.1

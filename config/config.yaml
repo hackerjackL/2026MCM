@@ -16,9 +16,13 @@ preprocessing:
   sg_filter_polyorder: 3
   sampling_rate_hz: 1.0
   temp_range: [-20, -10, 0, 10, 25]
+  hppc_max_pulses: 4
 
 # Data Paths
 paths:
-  raw_data_dir: "data/raw"
+  raw_data_dir: "Panasonic 18650PF Data"
   processed_data_dir: "data/processed"
   results_dir: "results"
+
+analysis:
+  sobol_n: 512

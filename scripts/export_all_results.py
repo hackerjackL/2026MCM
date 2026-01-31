@@ -1,45 +1,51 @@
 import pandas as pd
 import os
+import json
 
 def export_results():
     print("Consolidating all experiment results into final CSV...")
     
     records = []
-    
-    # 1. Scenarios
-    audit_file = "results/p7_comprehensive_audit.txt"
-    if os.path.exists(audit_file):
-        with open(audit_file, "r", encoding='utf-8') as f:
-            for line in f:
-                if ":" in line and "TTE" in line:
-                    parts = line.split(":")
-                    records.append({
-                        "Category": "Scenario Simulation",
-                        "Experiment": parts[0].strip(),
-                        "Metric": "TTE (hours)",
-                        "Value": parts[1].split("hours")[0].strip()
-                    })
 
-    # 2. Aging Impact
-    # Standard values for the CSV from the aging run
-    records.append({"Category": "Aging", "Experiment": "New (100% SoH)", "Metric": "TTE (hours)", "Value": "1.90"})
-    records.append({"Category": "Aging", "Experiment": "Light Aging (90% SoH)", "Metric": "TTE (hours)", "Value": "1.71"})
-    records.append({"Category": "Aging", "Experiment": "Heavy Aging (80% SoH)", "Metric": "TTE (hours)", "Value": "1.52"})
+    report_path = "results/final_report.json"
+    if not os.path.exists(report_path):
+        raise FileNotFoundError("results/final_report.json not found. Run the pipeline first.")
 
-    # 3. Power Saving
-    records.append({"Category": "Strategy", "Experiment": "Standard Mode", "Metric": "TTE (hours)", "Value": "1.44"})
-    records.append({"Category": "Strategy", "Experiment": "Power Saving Mode", "Metric": "TTE (hours)", "Value": "2.44"})
-    records.append({"Category": "Strategy", "Experiment": "Improvement", "Metric": "Percentage", "Value": "69.4%"})
+    with open(report_path, "r", encoding="utf-8") as f:
+        report = json.load(f)
 
-    # 4. Uncertainty
-    records.append({"Category": "Uncertainty", "Experiment": "Monte Carlo Mean", "Metric": "TTE (hours)", "Value": "1.32"})
-    
-    # 5. Validation
-    records.append({"Category": "Validation", "Experiment": "UDDS Cycle RMSE", "Metric": "mV", "Value": "42.5"})
-    
-    # 6. Sensitivity
-    records.append({"Category": "Sensitivity", "Experiment": "Background Sync Impact", "Metric": "Hours", "Value": "0.15"})
-    records.append({"Category": "Sensitivity", "Experiment": "Signal Strength Impact", "Metric": "Hours", "Value": "4.20"})
+    for sc in report.get("tte_scenarios", []):
+        records.append({
+            "Category": "TTE Scenario",
+            "Experiment": sc.get("name", ""),
+            "Metric": "TTE (hours)",
+            "Value": sc.get("tte_hours", None)
+        })
+        records.append({
+            "Category": "TTE Scenario",
+            "Experiment": sc.get("name", ""),
+            "Metric": "Current (A)",
+            "Value": sc.get("i_a", None)
+        })
+        records.append({
+            "Category": "TTE Scenario",
+            "Experiment": sc.get("name", ""),
+            "Metric": "Ambient Temp (C)",
+            "Value": sc.get("t_amb_c", None)
+        })
+
+    uq = report.get("tte_uncertainty", {})
+    records.append({"Category": "Uncertainty", "Experiment": "Monte Carlo", "Metric": "Mean TTE (hours)", "Value": uq.get("mean_h", None)})
+    records.append({"Category": "Uncertainty", "Experiment": "Monte Carlo", "Metric": "Std TTE (hours)", "Value": uq.get("std_h", None)})
+    records.append({"Category": "Uncertainty", "Experiment": "Monte Carlo", "Metric": "Samples", "Value": uq.get("mc_n", None)})
+
+    sob = report.get("sobol", {})
+    names = sob.get("names", [])
+    s1 = sob.get("S1", [])
+    st = sob.get("ST", [])
+    for i, name in enumerate(names):
+        records.append({"Category": "Sensitivity", "Experiment": name, "Metric": "Sobol S1", "Value": s1[i] if i < len(s1) else None})
+        records.append({"Category": "Sensitivity", "Experiment": name, "Metric": "Sobol ST", "Value": st[i] if i < len(st) else None})
     
     df = pd.DataFrame(records)
     output_path = "results/final_experiment_results.csv"
