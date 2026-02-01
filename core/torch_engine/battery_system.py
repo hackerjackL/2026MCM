@@ -18,8 +18,13 @@ class BatterySystem(nn.Module):
         # Aging parameters (empirical white-box model)
         # Capacity fade: Q_eff = Q_nom * (1 - alpha * cycles^0.5)
         # Resistance growth: R_eff = R_nom * (1 + beta * cycles)
-        self.alpha_fade = 0.005 # ~20% fade after 1600 cycles
-        self.beta_growth = 0.001 # ~100% growth after 1000 cycles
+        aging = params_data.get("aging", {}) if isinstance(params_data, dict) else {}
+        alpha_est = aging.get("alpha_fade_est", None)
+        aging_model = params_data.get("aging_model", {}) if isinstance(params_data, dict) else {}
+        alpha_global = aging_model.get("alpha_fade_global", None)
+        beta_global = aging_model.get("beta_growth_global", None)
+        self.alpha_fade = float(alpha_global) if alpha_global is not None else (float(alpha_est) if alpha_est is not None else 0.005)
+        self.beta_growth = float(beta_global) if beta_global is not None else 0.001
 
     def get_aged_params(self, cycles):
         """

@@ -28,21 +28,39 @@ def main():
     
     # Create necessary directories
     os.makedirs("results/analysis", exist_ok=True)
+    os.makedirs("results/figures", exist_ok=True)
     os.makedirs("logs", exist_ok=True)
     
-    # 2. Data Preprocessing (White-box Parameter Identification)
+    # 2. Aging Dataset Feature Table + Aging Model Fit
+    # Optimization: Using parallel processing for feature extraction
+    run_command(
+        ["scripts/prepare_aging_features.py", "--zip_limit", "0"],
+        "Preparing Aging Dataset Feature Table (Multi-Stage, Full Scale)"
+    )
+    run_command(
+        ["scripts/train_aging_models.py"],
+        "Fitting Aging Model from Multi-Stage Feature Table"
+    )
+
+    # 3. Data Preprocessing (White-box Parameter Identification)
     run_command(
         ["scripts/preprocess.py"], 
         "Extracting Physical Parameters from Panasonic 18650PF Dataset"
     )
 
-    # 3. Advanced Analysis (Sobol Sensitivity & GPU Simulation)
+    # 4. Advanced Analysis (Sobol Sensitivity & GPU Simulation)
     run_command(
         ["experiments/run_advanced_analysis.py"], 
         "Running Global Sensitivity Analysis (GPU Accelerated)"
     )
 
-    # 4. Recommendation Generation
+    # 4. Visualization (Generating 20+ Paper-Quality Figures)
+    run_command(
+        ["scripts/plot_all_figures.py"], 
+        "Generating Comprehensive Visualizations for Report"
+    )
+
+    # 5. Recommendation Generation
     run_command(
         ["scripts/generate_recommendations.py"], 
         "Generating Scientist-Level Recommendation Report"

@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 from core.torch_engine.battery_model_torch import BatteryModelTorch
 from core.torch_engine.ekf_torch import EKFEstimator
 from core.torch_engine.power_model_torch import SmartphonePowerModelTorch
-from SALib.sample import saltelli
+from SALib.sample import sobol as sobol_sample
 from SALib.analyze import sobol
 import json
 import yaml
@@ -41,26 +41,29 @@ def run_winning_simulation():
     # PART A: Thermal Coupling Demonstration (Problem 1)
     # ---------------------------------------------------------
     print("\n--> Running Thermal Coupling Analysis...")
-    batch_size = 2
-    t_amb = torch.tensor([25.0, 25.0], device=device, dtype=torch.float32)
-    curr = torch.tensor([0.5, 3.0], device=device, dtype=torch.float32)
+    batch_size = 3
+    t_amb = torch.tensor([25.0, 25.0, 25.0], device=device, dtype=torch.float32)
+    curr = torch.tensor([0.5, 1.5, 3.0], device=device, dtype=torch.float32)
 
     minutes = torch.arange(0.0, 180.0 + 1.0, 1.0, device=device)
     t_sec = minutes * 60.0
 
-    z_ref = torch.full((batch_size,), 0.5, device=device)
+    # 获取初始电阻
+    z_ref = torch.full((batch_size,), 0.8, device=device)
     t_ref = t_amb.clone()
     r0, rp1, cp1, rp2, cp2, _ = model.get_params(z_ref, t_ref)
+    r_int = r0 + rp1 + rp2
 
+    # 物理参数 (需与 BatteryModelTorch 一致)
     m_cell = 0.048
-    cp_cell = 900.0
-    h_conv = 15.0
-    area_cell = 0.004
+    cp_cell = 950.0
+    h_conv = 12.0
+    area_cell = 0.0045
     hA = h_conv * area_cell
     c_th = m_cell * cp_cell
     tau_th = c_th / hA
 
-    r_int = r0 + rp1 + rp2
+    # 动态热平衡预测
     t_ss = t_amb + (curr * curr) * r_int / hA
     a = torch.exp(-t_sec.unsqueeze(1) / tau_th)
     t_cell = t_ss.unsqueeze(0) + (t_amb.unsqueeze(0) - t_ss.unsqueeze(0)) * a
@@ -68,16 +71,18 @@ def run_winning_simulation():
     temp_hist = t_cell.detach().cpu().numpy()
     
     plt.figure(figsize=(10, 6))
-    plt.plot(t_hist, temp_hist[:, 0], 'b-', label='0.5A (Low Load)')
-    plt.plot(t_hist, temp_hist[:, 1], 'r-', label='3.0A (High Load)')
+    plt.plot(t_hist, temp_hist[:, 0], 'b-', label='0.5A (Light Use)')
+    plt.plot(t_hist, temp_hist[:, 1], 'g-', label='1.5A (Standard Use)')
+    plt.plot(t_hist, temp_hist[:, 2], 'r-', label='3.0A (Heavy Use)')
+    plt.axhline(y=45.0, color='gray', linestyle='--', label='Throttle Threshold')
     plt.xlabel("Time (min)")
     plt.ylabel("Cell Temperature (°C)")
-    plt.title("Thermal Coupling Effect: Self-Heating under Load")
+    plt.title("Electro-Thermal Coupling: Self-Heating Dynamics")
     plt.legend()
-    plt.grid(True)
-    os.makedirs("results", exist_ok=True)
-    plt.savefig("results/thermal_coupling.png")
-    print("Saved results/thermal_coupling.png")
+    plt.grid(True, alpha=0.3)
+    os.makedirs("results/figures", exist_ok=True)
+    plt.savefig("results/figures/thermal_coupling_refined.png", dpi=300)
+    print("Saved results/figures/thermal_coupling_refined.png")
     
     # ---------------------------------------------------------
     # PART B: TTE Scenarios + Uncertainty (Problem 2)
@@ -125,6 +130,16 @@ def run_winning_simulation():
             "gps_duty": 1.0,
             "bg_hz": 0.10,
         },
+        {
+            "name": "Heavy Use Baseline",
+            "t_amb": 25.0,
+            "brightness": 0.8,
+            "refresh_hz": 120.0,
+            "cpu_load": 0.6,
+            "signal_dbm": -100.0,
+            "gps_duty": 1.0,
+            "bg_hz": 0.5,
+        }
     ]
 
     def estimate_tte_closed_form(curr_a_list, t_amb_list, z0=1.0):
@@ -136,9 +151,9 @@ def run_winning_simulation():
         ocv_axis = model.ocv_map
 
         m_cell = 0.048
-        cp_cell = 900.0
-        h_conv = 15.0
-        area_cell = 0.004
+        cp_cell = 950.0
+        h_conv = 12.0
+        area_cell = 0.0045
         tau_th = (m_cell * cp_cell) / (h_conv * area_cell)
 
         t_est = t_amb.clone()
@@ -201,9 +216,9 @@ def run_winning_simulation():
         ocv_axis = model.ocv_map
 
         m_cell = 0.048
-        cp_cell = 900.0
-        h_conv = 15.0
-        area_cell = 0.004
+        cp_cell = 950.0
+        h_conv = 12.0
+        area_cell = 0.0045
         hA = h_conv * area_cell
         tau_th = (m_cell * cp_cell) / hA
 
@@ -218,7 +233,9 @@ def run_winning_simulation():
                 r_series = r0 + rp1 + rp2
 
                 v_target = torch.tensor(cutoff_v, device=device, dtype=torch.float32) + curr * r_series
-                v_target = torch.clamp(v_target, min(ocv_axis[0].item()), max(ocv_axis[-1].item()))
+                v_min = float(torch.min(ocv_axis).item())
+                v_max = float(torch.max(ocv_axis).item())
+                v_target = torch.clamp(v_target, min=v_min, max=v_max)
 
                 idx = torch.searchsorted(ocv_axis, v_target, right=True) - 1
                 idx = torch.clamp(idx, 0, ocv_axis.numel() - 2)
@@ -307,7 +324,8 @@ def run_winning_simulation():
     }
     
     sobol_n = int(config.get("analysis", {}).get("sobol_n", 512))
-    param_values = saltelli.sample(problem, sobol_n)
+    # 使用最新的 sobol.sample 接口
+    param_values = sobol_sample.sample(problem, sobol_n)
     N_samples = param_values.shape[0]
     
     # Batch processing on GPU
@@ -354,9 +372,19 @@ def run_winning_simulation():
     print("Saved results/sobol_sensitivity.png")
 
     print("\n--> Generating Recommendations (Problem 4)...")
-    baseline = scenarios[1]
+    # 建立一个“全开启”的基准场景用于展示优化效果
+    baseline = {
+        "name": "Heavy Use Baseline",
+        "t_amb": 25.0,
+        "brightness": 0.8,
+        "refresh_hz": 120.0,
+        "cpu_load": 0.6,
+        "signal_dbm": -100.0,
+        "gps_duty": 1.0,
+        "bg_hz": 0.5,
+    }
     interventions = [
-        ("Reduce Brightness", {**baseline, "brightness": 0.25}),
+        ("Reduce Brightness", {**baseline, "brightness": 0.2}),
         ("Reduce Refresh Rate", {**baseline, "refresh_hz": 60.0}),
         ("Airplane Mode (No Network)", {**baseline, "signal_dbm": -50.0}),
         ("Disable GPS", {**baseline, "gps_duty": 0.0}),

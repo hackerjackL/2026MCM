@@ -25,7 +25,7 @@ def export_results():
             "Category": "TTE Scenario",
             "Experiment": sc.get("name", ""),
             "Metric": "Current (A)",
-            "Value": sc.get("i_a", None)
+            "Value": sc.get("current_a_total", sc.get("i_a", None))
         })
         records.append({
             "Category": "TTE Scenario",

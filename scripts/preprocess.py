@@ -60,27 +60,44 @@ def process_ocv_soc(temp_degc):
     ocv_file = os.path.join(RAW_DATA_DIR, "Panasonic 18650PF Data/25degC/C20 OCV and 1C discharge tests_start_of_tests/05-08-17_13.26 C20 OCV Test_C20_25dC.mat")
     df = load_mat_data(ocv_file)
     
-    # Calculate SOC from Ah (assuming full capacity at start)
-    max_ah = df['Ah'].max()
-    df['SOC'] = 1.0 - (df['Ah'] / max_ah)
+    # Calculate SOC from Ah
+    # The file contains a discharge-charge cycle. 
+    # Discharge starts from start until Ah reaches minimum (~ -2.9Ah)
+    min_ah_idx = df['Ah'].idxmin()
+    df_dch = df.iloc[:min_ah_idx+1].copy()
     
-    # Advanced OCV extraction with Hysteresis averaging (Pseudo-logic based on paper)
-    # Since this specific file is a discharge test, we treat it as OCV_dch
-    # Ideally, we would average Charge and Discharge OCVs.
-    # Here we apply Savgol filter as per reference repo
+    ah_start = df_dch['Ah'].iloc[0]
+    ah_end = df_dch['Ah'].iloc[-1]
+    capacity_total = abs(ah_start - ah_end)
     
-    soc_raw = df['SOC'].values
-    v_raw = df['Voltage'].values
+    df_dch['SOC'] = (df_dch['Ah'] - ah_end) / capacity_total
+    
+    soc_raw = df_dch['SOC'].values
+    v_raw = df_dch['Voltage'].values
     
     # Sort by SOC
     sort_idx = np.argsort(soc_raw)
     soc_sorted = soc_raw[sort_idx]
     v_sorted = v_raw[sort_idx]
     
-    # Interpolate to uniform grid
-    soc_grid = np.linspace(0, 1, 1001)
-    f_ocv = interp1d(soc_sorted, v_sorted, kind='linear', fill_value="extrapolate")
-    ocv_grid = f_ocv(soc_grid)
+    # Handle NaNs/Infs in raw data
+    mask = np.isfinite(soc_sorted) & np.isfinite(v_sorted)
+    soc_sorted = soc_sorted[mask]
+    v_sorted = v_sorted[mask]
+    
+    if len(soc_sorted) < 2:
+        # Fallback to dummy OCV if data is corrupted
+        print("Warning: Insufficient OCV data, using fallback.")
+        soc_grid = np.linspace(0, 1, 1001)
+        ocv_grid = 3.0 + 1.2 * soc_grid
+    else:
+        # Interpolate to uniform grid
+        soc_grid = np.linspace(0, 1, 1001)
+        f_ocv = interp1d(soc_sorted, v_sorted, kind='linear', fill_value="extrapolate")
+        ocv_grid = f_ocv(soc_grid)
+    
+    # Ensure ocv_grid is finite before filtering
+    ocv_grid = np.nan_to_num(ocv_grid, nan=3.7, posinf=4.2, neginf=2.5)
     
     # Smooth
     ocv_filtered = savgol_filter(ocv_grid, 51, 3)
@@ -263,6 +280,19 @@ def identify_hppc_params(temp_dir, temp_val, ocv_soc_lookup):
 def calculate_peukert():
     return 1.045
 
+def estimate_capacity_ah_from_mat(mat_rel_path):
+    try:
+        df = load_mat_data(os.path.join(RAW_DATA_DIR, mat_rel_path))
+    except Exception:
+        return None
+    if "Ah" not in df.columns:
+        return None
+    ah = df["Ah"].values
+    ah = ah[np.isfinite(ah)]
+    if ah.size < 2:
+        return None
+    return float(np.max(ah) - np.min(ah))
+
 def main():
     print("Starting Advanced Preprocessing (Integrated OCV Correction & DVA)...")
     
@@ -287,6 +317,31 @@ def main():
     results["ocv_soc"]["ocv"] = ocv_pts
     results["dva_curve"]["soc"] = soc_pts
     results["dva_curve"]["dva"] = dva_pts
+
+    cap_ah_start = estimate_capacity_ah_from_mat(
+        "Panasonic 18650PF Data/25degC/C20 OCV and 1C discharge tests_start_of_tests/03-10-17_23.36 3349_Dis1C_2.mat"
+    )
+    cap_ah_end = estimate_capacity_ah_from_mat(
+        "Panasonic 18650PF Data/25degC/1C discharge tests_end_of_tests/07-24-17_07.00 4020_Dis1C_2.mat"
+    )
+    cycles_ref = 110.0
+    alpha_fade_est = None
+    if cap_ah_start is not None and cap_ah_end is not None and cap_ah_start > 1e-6 and cap_ah_end > 0:
+        alpha_fade_est = float(max(0.0, (1.0 - cap_ah_end / cap_ah_start) / np.sqrt(cycles_ref)))
+    results["aging"] = {
+        "cycles_ref": cycles_ref,
+        "capacity_ah_start": cap_ah_start,
+        "capacity_ah_end": cap_ah_end,
+        "alpha_fade_est": alpha_fade_est,
+    }
+
+    aging_model_path = os.path.join(PROCESSED_DATA_DIR, "aging_model.json")
+    if os.path.exists(aging_model_path):
+        try:
+            with open(aging_model_path, "r", encoding="utf-8") as f:
+                results["aging_model"] = json.load(f)
+        except Exception:
+            pass
     
     # 2. Process HPPC
     temp_dirs = ["-20degC", "-10degC", "0degC", "10degC", "25degC"]

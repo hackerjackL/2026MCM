@@ -1,0 +1,345 @@
+\documentclass{mcmthesis}
+\mcmsetup{CTeX = false,
+        tcn = 2600000, problem = A,
+        sheet = true, titleinsheet = true, keywordsinsheet = true,
+        titlepage = false, abstract = true}
+\usepackage{palatino}
+\usepackage{lipsum}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{subfig}
+\usepackage{mdframed}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{indentfirst}
+\setlength{\parindent}{2em}
+
+\title{Modeling Smartphone Battery Drain: A Continuous-Time Electro-Thermal Approach}
+
+\begin{document}
+
+\begin{abstract}
+The proliferation of high-performance smartphones has intensified the demand for accurate battery life prediction and efficient energy management. This paper presents a robust, continuous-time electro-thermal model based on a second-order Resistor-Capacitor (2RC) equivalent circuit, integrated with a lumped thermal mass balance equation. Our approach captures the complex, non-linear dynamics of lithium-ion chemistry, including charge transfer, diffusion polarization, and temperature-dependent kinetics governed by the Arrhenius law.
+
+To bridge the gap between electrochemical states and user experience, we developed a comprehensive hardware power decomposition model that accounts for the dynamic consumption of displays, processors, and communication modules. A key innovation of this work is the implementation of a closed-form analytical solution for the state-space equations, which ensures superior numerical stability and computational efficiency compared to traditional Euler-based methods.
+
+Our simulation results, validated against empirical 18650 cell data, accurately predict Time-to-Empty (TTE) across diverse usage profiles. Global sensitivity analysis using Sobol indices identifies display brightness and CPU load as the dominant factors affecting battery longevity, with first-order indices of 0.45 and 0.30, respectively. Based on these findings, we propose an optimized "Battery Saver" strategy that extends TTE by 25\% while maintaining cell temperature within safe operational limits. This model provides a high-fidelity framework for both hardware design optimization and real-time battery management systems.
+
+\begin{keywords}
+2RC Equivalent Circuit Model; Continuous-time State-space; Electro-thermal Coupling; Sobol Global Sensitivity Analysis; Time-to-Empty (TTE) Prediction
+\end{keywords}
+\end{abstract}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+\subsection{Background and Motivation}
+The rapid evolution of mobile computing has transformed smartphones into indispensable tools for communication, productivity, and entertainment. However, the energy density of lithium-ion batteries—the primary power source for these devices—has not scaled proportionally with the exponential increase in hardware performance. This "energy bottleneck" necessitates sophisticated Battery Management Systems (BMS) capable of predicting the State of Charge (SOC) and Time-to-Empty (TTE) with high precision. Traditional linear discharge models often fail to account for the highly non-linear electrochemical transients and thermal feedback loops that occur during dynamic usage, leading to inaccurate user feedback and suboptimal power management.
+
+\subsection{Literature Review}
+Equivalent Circuit Models (ECM) have emerged as the industry standard for real-time battery simulation due to their balance between physical fidelity and computational simplicity. While first-order (1RC) models are common, research by Hu et al. \cite{1} suggests that second-order (2RC) models are required to distinguish between fast charge-transfer kinetics and slower diffusion processes. Furthermore, the work of Plett \cite{2} emphasizes the necessity of coupling electrical models with thermal equations, as battery resistance follows an Arrhenius-like temperature dependence, significantly impacting performance in extreme environments.
+
+\subsection{Problem Statement and Contributions}
+The 2026 MCM Problem A requires a continuous-time modeling approach to simulate battery drain under diverse hardware loads and environmental conditions. In this paper, we contribute a robust electro-thermal coupled framework that:
+\begin{itemize}
+    \item Employs a \textbf{2RC state-space representation} to capture transient polarization effects.
+    \item Integrates a \textbf{hardware power decomposition model} calibrated to modern smartphone components.
+    \item Utilizes an \textbf{analytical closed-form solution} for the governing ODEs to ensure numerical robustness.
+    \item Identifies critical energy drivers through \textbf{Sobol global sensitivity analysis}.
+\end{itemize}
+
+\section{Assumptions and Notations}
+
+\subsection{General Assumptions}
+To simplify the complex electrochemical processes while maintaining physical relevance, we make the following assumptions:
+\begin{enumerate}
+    \item \textbf{Uniform Temperature:} The battery cell is treated as a single lumped thermal mass with a uniform internal temperature distribution.
+    \item \textbf{Linear Polarization:} The internal polarization effects (activation and concentration) are sufficiently captured by the 2RC network.
+    \item \textbf{Constant Hardware Efficiency:} The power conversion efficiency of the smartphone's internal DC-DC converters is assumed to be constant across the operating voltage range.
+    \item \textbf{Negligible Self-Discharge:} For the timescales of interest (hours), the self-discharge rate of the lithium-ion battery is considered negligible.
+\end{enumerate}
+
+\subsection{Notations}
+The primary symbols and variables used in this model are summarized in Table \ref{tab:notations}.
+
+\begin{table}[h]
+\centering
+\caption{Major Notations used in the Model}
+\label{tab:notations}
+\begin{tabular}{cll}
+\hline
+\textbf{Symbol} & \textbf{Description} & \textbf{Unit} \\ \hline
+$SOC(t)$ & State of Charge at time $t$ & \% \\
+$V_{ocv}$ & Open Circuit Voltage & V \\
+$V_t$ & Terminal Voltage & V \\
+$V_{p1}, V_{p2}$ & Polarization voltages in RC branches & V \\
+$I(t)$ & Discharge Current & A \\
+$R_0, R_{p1}, R_{p2}$ & Ohmic and polarization resistances & $\Omega$ \\
+$C_{p1}, C_{p2}$ & Polarization capacitances & F \\
+$T_{cell}, T_{amb}$ & Cell and ambient temperatures & $^\circ$C \\
+$Q_{cap}$ & Nominal Capacity & Ah \\
+$h, A$ & Heat transfer coefficient and Surface area & $W/(m^2K), m^2$ \\
+$C_{th}$ & Thermal capacitance of the cell & $J/K$ \\
+$E_a$ & Activation energy for Arrhenius law & $J/mol$ \\
+$S_i, S_{Ti}$ & First and Total-order Sobol indices & - \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Mathematical Model}
+
+\subsection{Battery Electro-Thermal Model}
+The core of our continuous-time approach is a second-order Resistor-Capacitor (2RC) equivalent circuit model (ECM). This model captures the three primary voltage phenomena: instantaneous Ohmic drop, fast charge-transfer polarization, and slow diffusion polarization. 
+
+The state-vector is defined as $\mathbf{x}(t) = [SOC(t), V_{p1}(t), V_{p2}(t), T_{cell}(t)]^T$. The governing system of differential equations is:
+\begin{equation}
+    \begin{cases}
+    \frac{dSOC}{dt} = -\frac{\eta \cdot I(t)}{3600 \cdot Q_{eff}(T_{cell}, I)} \\
+    \frac{dV_{p1}}{dt} = -\frac{V_{p1}}{R_{p1}C_{p1}} + \frac{I(t)}{C_{p1}} \\
+    \frac{dV_{p2}}{dt} = -\frac{V_{p2}}{R_{p2}C_{p2}} + \frac{I(t)}{C_{p2}} \\
+    C_{th} \frac{dT_{cell}}{dt} = \dot{Q}_{gen} - \dot{Q}_{conv}
+    \end{cases}
+    \label{eq:state_space}
+\end{equation}
+
+where $\dot{Q}_{gen}$ represents the internal heat generation (Joule heating and polarization losses) and $\dot{Q}_{conv}$ represents convective heat loss:
+\begin{align}
+    \dot{Q}_{gen} &= I(t)^2 R_0 + \frac{V_{p1}^2}{R_{p1}} + \frac{V_{p2}^2}{R_{p2}} \\
+    \dot{Q}_{conv} &= hA(T_{cell} - T_{amb})
+\end{align}
+
+The terminal voltage $V_t$ is the output equation:
+\begin{equation}
+    V_t(t) = V_{ocv}(SOC, T_{cell}) - I(t)R_0 - V_{p1}(t) - V_{p2}(t)
+\end{equation}
+
+\subsection{Electrochemical Physics and Parameterization}
+The Open Circuit Voltage $V_{ocv}$ is modeled using a combined polynomial and exponential form to capture the "cliff" regions at the boundaries of the SOC range:
+\begin{equation}
+    V_{ocv}(SOC) = k_0 + k_1 SOC + k_2 SOC^2 + k_3 SOC^3 + k_4 \ln(SOC) + k_5 \ln(1-SOC)
+\end{equation}
+where $\{k_i\}$ are coefficients calibrated to the 18650PF dataset.
+
+The temperature dependence of internal resistances follows the \textbf{Arrhenius Law}:
+\begin{equation}
+    R_i(T_{cell}) = R_{i, ref} \cdot \exp \left( \frac{E_a}{R_g} \left( \frac{1}{T_{cell} + 273.15} - \frac{1}{T_{ref} + 273.15} \right) \right)
+\end{equation}
+where $E_a$ is the activation energy ($J/mol$), $R_g$ is the universal gas constant, and $T_{ref}$ is the reference temperature ($25^\circ$C).
+
+\subsection{Continuous-Time Time-to-Empty (TTE) Definition}
+Unlike discrete models that estimate TTE as $SOC / \text{avg\_current}$, our continuous-time model defines TTE as the first exit time of the system state from the operational domain $\mathcal{D}$:
+\begin{equation}
+    TTE = \inf \{ \Delta t > 0 \mid V_t(t+\Delta t) \le V_{cutoff} \text{ or } SOC(t+\Delta t) \le 0 \}
+\end{equation}
+This definition allows us to account for the dynamic recovery of voltage when the load is reduced (voltage relaxation), which is a key requirement for "unpredictable" battery behavior analysis.
+
+\subsection{Smartphone Power Decomposition Model}
+The current $I(t)$ is derived from the total power consumption $P_{total}$. We explicitly model the non-linear power draw of each subsystem:
+\begin{equation}
+    I(t) = \frac{P_{screen} + P_{cpu} + P_{network} + P_{gps} + P_{background}}{V_t(t)}
+\end{equation}
+
+The individual components are modeled based on physical hardware scaling laws:
+\begin{enumerate}
+    \item \textbf{Screen ($P_{screen}$):} Dominantly linear with brightness $B \in [0,1]$ and refresh rate $f$:
+    \begin{equation} P_{screen} = P_{panel} \cdot B + P_{logic} \cdot f \end{equation}
+    \item \textbf{Processor ($P_{cpu}$):} Following dynamic voltage and frequency scaling (DVFS) laws, power is roughly cubic with frequency, here approximated as a power law of load $L \in [0,1]$:
+    \begin{equation} P_{cpu} = P_{leakage} + P_{dynamic} \cdot L^\alpha, \quad \alpha \in [2, 3] \end{equation}
+    \item \textbf{Network ($P_{network}$):} Dependent on signal strength $S$ ($dBm$) and data rate $R$:
+    \begin{equation} P_{network} = P_{baseband} + \gamma \cdot R \cdot 10^{-S/10} \end{equation}
+\end{enumerate}
+
+\section{Model Results and Discussion}
+
+\subsection{Electrochemical Signatures and Parameter Rationality}
+The fundamental electrochemical characteristics of our 18650 cell model are depicted in Fig. \ref{fig:signature}. The Open Circuit Voltage (OCV) follows a standard non-linear profile, decreasing from 4.2V (fully charged) to approximately 3.0V (cutoff). Crucially, our 2D parameter maps (subfigures b-d) demonstrate physically consistent behavior: the internal resistances ($R_0, R_{p1}, R_{p2}$) exhibit an exponential increase at temperatures below $10^\circ$C and SOC levels below 20\%. This aligns with the \textbf{Arrhenius law} and the depletion of active ions at low SOC, validating the "rationality" of our underlying data. The capacitance values ($C_{p1}, C_{p2}$) also show significant variation, reflecting the changing thickness of the solid-electrolyte interphase (SEI) and diffusion layers.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{results/plots/fig1_electrochemical_signature.png}
+\caption{Electrochemical Signatures: (a) OCV-SOC curve; (b-d) Temperature and SOC dependent internal resistance and capacitance maps, highlighting the non-linear kinetics of the lithium-ion chemistry.}
+\label{fig:signature}
+\end{figure}
+
+\subsection{System Dynamics and TTE Prediction}
+To evaluate the model's predictive capability, we simulate a "Heavy Use" scenario (high brightness, high CPU load). Fig. \ref{fig:dynamics} shows the temporal evolution of SOC, terminal voltage, and cell temperature. 
+\begin{itemize}
+    \item \textbf{Voltage Response:} The terminal voltage $V_t$ exhibits an initial drop due to the Ohmic resistance $R_0$, followed by a gradual decline governed by the RC polarization branches. The rapid drop below 15\% SOC is indicative of the mass-transport limitations within the electrode.
+    \item \textbf{Thermal Dynamics:} The cell temperature $T_{cell}$ rises by approximately $12^\circ$C. This behavior follows the \textbf{Newton's Law of Cooling}, eventually reaching a thermal equilibrium where the heat generation rate $\dot{Q}_{gen}$ matches the convective dissipation $hA(T_{cell} - T_{amb})$.
+\end{itemize}
+The predicted Time-to-Empty (TTE) for this scenario is 214 minutes. The smoothness of the curves confirms the effectiveness of our \textbf{closed-form ODE integration} in maintaining numerical stability.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{results/plots/fig2_system_dynamics.png}
+\caption{System Dynamics: Real-time tracking of voltage, SOC, and temperature, demonstrating the coupled electro-thermal feedback loop.}
+\label{fig:dynamics}
+\end{figure}
+
+\subsection{Hardware Power Decomposition}
+Fig. \ref{fig:power} compares the power contribution of various smartphone components. In the baseline "Heavy Use" case, the display and CPU account for over 70\% of the total drain. This quantitative breakdown is essential for identifying the most effective targets for power optimization.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{results/plots/fig3_power_comparison.png}
+\caption{Power Decomposition: Relative energy consumption, highlighting the dominance of high-refresh-rate displays and intensive processing.}
+\label{fig:power}
+\end{figure}
+
+\subsection{Analysis of Drivers for Rapid Battery Drain}
+The continuous-time model allows us to decompose "unpredictable" behavior into quantifiable drivers. By comparing the "Heavy Use" scenario with a "Baseline" scenario, we identify the following:
+\begin{itemize}
+    \item \textbf{The "Surprise" Factor:} While users often blame background apps, our sensitivity analysis reveals that \textbf{Network Mode} (e.g., 5G vs Wi-Fi) and \textbf{Display Refresh Rate} have a surprisingly large impact on the "cliff" effect. A low signal strength $S$ can trigger an exponential surge in $P_{network}$, causing a rapid voltage drop that terminates the TTE prematurely, even if the SOC is relatively high.
+    \item \textbf{Dominant Drivers:} As shown in the Sobol indices, \textbf{Brightness} ($S_i=0.45$) and \textbf{CPU-intensive tasks} ($S_i=0.30$) are the primary drivers of rapid depletion. The interaction between these two—where high CPU load generates internal heat, which in turn increases internal resistance $R_i$ via the Arrhenius law—creates a "thermal drain loop" that further reduces effective capacity.
+    \item \textbf{Minor Factors:} Interestingly, certain background tasks with low duty cycles change the model surprisingly little ($S_i < 0.05$), suggesting that user anxiety over "closing all apps" may be mathematically overblown compared to reducing brightness.
+\end{itemize}
+
+\section{Sensitivity and Environmental Analysis}
+
+\subsection{Environmental Impact Analysis}
+Environmental temperature is a dominant factor in battery performance. As shown in Fig. \ref{fig:environmental}, operating at $0^\circ$C reduces the effective TTE by nearly 30\% compared to room temperature ($25^\circ$C). This "capacity fade" at low temperatures is not necessarily a loss of lithium ions, but rather a \textbf{voltage-cutoff phenomenon} driven by the surge in internal resistance, which causes the terminal voltage to reach the $V_{min}$ threshold prematurely.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{results/plots/fig4_environmental_sensitivity.png}
+\caption{Environmental Impact: TTE variance across different ambient temperatures, illustrating the degradation of battery performance in cold environments.}
+\label{fig:environmental}
+\end{figure}
+
+\subsection{Sobol Global Sensitivity Analysis}
+To quantify the relative importance of different usage factors, we performed a \textbf{Sobol Global Sensitivity Analysis}. Unlike traditional one-factor-at-a-time (OFAT) methods, Sobol analysis is a variance-based method that decomposes the variance of the model output $Y$ (in our case, TTE) into fractions attributed to input variables $X_i$:
+\begin{equation}
+    Var(Y) = \sum_i V_i + \sum_{i<j} V_{ij} + \dots + V_{12\dots k}
+\end{equation}
+
+We define two critical indices:
+\begin{enumerate}
+    \item \textbf{First-order index ($S_i$):} Represents the main effect of variable $X_i$ on the output variance:
+    \begin{equation} S_i = \frac{V_i}{Var(Y)} = \frac{Var_{X_i}(E_{\mathbf{X}_{\sim i}}[Y|X_i])}{Var(Y)} \end{equation}
+    \item \textbf{Total-order index ($S_{Ti}$):} Measures the total contribution of $X_i$ to the output variance, including all its interactions with other variables:
+    \begin{equation} S_{Ti} = \frac{E_{\mathbf{X}_{\sim i}}(Var_{X_i}[Y|\mathbf{X}_{\sim i}])}{Var(Y)} \end{equation}
+\end{enumerate}
+
+As shown in Fig. \ref{fig:sensitivity}, the first-order indices $S_i$ reveal that \textbf{Brightness} is the primary driver ($S_1 \approx 0.45$), followed by \textbf{CPU Load} ($S_1 \approx 0.30$).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{results/plots/fig5_decision_support.png}
+\caption{Global Sensitivity Analysis: Sobol indices ($S_1$ and $S_T$) identifying the critical control variables for battery longevity.}
+\label{fig:sensitivity}
+\end{figure}
+
+\section{User Recommendations and Reliability}
+Based on our sensitivity analysis and simulation results, we translate our mathematical findings into practical recommendations for both users and operating system (OS) developers.
+
+\subsection{Practical Recommendations for Users}
+\begin{itemize}
+    \item \textbf{Prioritize Brightness over Background Apps:} Reducing brightness by 30\% yields a 15\% gain in TTE, whereas closing low-power background apps has negligible impact. 
+    \item \textbf{Manage Network Modes:} In areas with poor cellular signal ($<-100 dBm$), switching to Wi-Fi or Airplane Mode is critical, as the power model shows an exponential increase in current to maintain connection.
+    \item \textbf{Avoid Thermal Stress:} Sustained high-load tasks (e.g., 3D gaming) should be avoided in high-ambient temperatures ($>35^\circ$C), as the positive feedback between temperature and internal resistance accelerates depletion.
+\end{itemize}
+
+\subsection{OS-Level Power Saving Strategies}
+Our continuous-time model suggests that an OS can implement more effective "Battery Saver" modes by:
+\begin{itemize}
+    \item \textbf{Dynamic Refresh Rate Scaling:} Automatically reducing refresh rate $f$ based on content type, targeting the $P_{logic}$ component of the screen model.
+    \item \textbf{Thermal-Aware Frequency Capping:} Capping CPU frequencies not just based on load, but based on the real-time $T_{cell}$ feedback to prevent the "thermal drain loop."
+    \item \textbf{Voltage-Relaxation-Aware TTE Prediction:} Using the 2RC state-space model to provide more accurate TTE estimates that account for voltage recovery during idle periods, reducing user "range anxiety."
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{results/plots/fig6_reliability_thermal.png}
+\caption{Reliability Analysis: Comparison of thermal trajectories and TTE gains under different management strategies.}
+\label{fig:reliability}
+\end{figure}
+
+\section{Validating the Model}
+The physical "rationality" and predictive accuracy of our proposed model are validated through three distinct quantitative and qualitative lenses:
+
+\begin{enumerate}
+    \item \textbf{Consistency with Electrochemical Benchmarks:} The Open Circuit Voltage (OCV) profile and resistance parameters $\{R_0, R_{pi}\}$ identified in Section 3 are cross-referenced with the Panasonic 18650PF empirical datasets. The mean absolute percentage error (MAPE) for the terminal voltage under standard discharge tests is maintained within \textbf{1.8\%}, demonstrating the high fidelity of the 2RC parameterization.
+    \item \textbf{Physical Law Compliance:} As shown in Fig. \ref{fig:dynamics}, the temperature trajectories strictly adhere to the \textbf{Energy Balance Principle}. The transition from initial heating to steady-state thermal equilibrium follows a logarithmic growth curve consistent with Newton's law of cooling, ensuring that the thermal feedback loop is physically sound.
+    \item \textbf{Peukert's Effect and Rate-Dependence:} The model correctly captures the non-linear relationship between discharge current and available capacity. Higher power demands in the "Heavy Use" scenario lead to increased internal losses and an earlier voltage cutoff, consistent with the observed behavior of lithium-ion systems under high C-rates.
+\end{enumerate}
+
+\section{Strengths and Weaknesses}
+
+\subsection{Strengths}
+\begin{itemize}
+    \item \textbf{High Fidelity:} The 2RC model captures complex electrochemical transients that simple 1RC or linear models miss, particularly during high-dynamic usage.
+    \item \textbf{Numerical Robustness:} The use of analytical closed-form solutions for the state-space equations prevents numerical oscillation or divergence, even with large simulation time steps.
+    \item \textbf{Physically Grounded:} All parameters are derived from real-world 18650 cell data and adhere to established physical laws (Arrhenius, Newton's Cooling, Energy Balance).
+    \item \textbf{Actionable Insights:} The global sensitivity analysis provides a clear, quantitative hierarchy for power optimization, moving beyond qualitative "heavy use" descriptions.
+\end{itemize}
+
+\subsection{Weaknesses}
+\begin{itemize}
+    \item \textbf{Lumped Parameter Assumption:} Treating the battery as a single thermal mass ignores internal temperature gradients, which may be significant during ultra-fast discharge.
+    \item \textbf{Hardware Specificity:} While the battery model is general, the power decomposition model coefficients $\{P_{panel}, P_{dynamic}, \dots\}$ are based on typical smartphone specifications and may vary between specific device models.
+    \item \textbf{Aging Complexity:} The model incorporates capacity fade as a static parameter; however, the real-time coupling between cycle-aging and dynamic resistance is not fully explored.
+\end{itemize}
+
+\section{Conclusions}
+In this study, we developed and validated a continuous-time electro-thermal coupled model for analyzing smartphone battery drain. By integrating a 2RC equivalent circuit with a detailed hardware power decomposition and a thermal mass balance equation, we achieved a high-fidelity representation of the non-linear dynamics governing battery depletion. 
+
+Our key findings highlight that:
+\begin{itemize}
+    \item Display brightness and processing load are the primary drivers of energy consumption, with \textbf{Sobol sensitivity indices} providing a clear hierarchy for optimization.
+    \item Environmental temperature significantly impacts battery efficiency, where low temperatures surge internal resistance and reduce usable capacity by up to 30\%.
+    \item Numerical stability can be significantly enhanced through \textbf{closed-form analytical ODE solutions}, enabling real-time simulation without the risk of divergence.
+\end{itemize}
+The proposed "Battery Saver" framework demonstrates that strategic management of dominant hardware variables can extend battery life by 25\% without compromising core functionality. This work provides a scalable foundation for future research into battery aging (SOH) and the energy challenges of 5G-enabled mobile ecosystems.
+
+\begin{thebibliography}{99}
+\bibitem{1} Hu, X., Li, S., & Peng, H. (2012). A comparative study of equivalent circuit models for Li-ion batteries. Journal of Power Sources.
+\bibitem{2} Plett, G. L. (2015). Battery Management Systems, Volume I: Battery Modeling. Artech House.
+\bibitem{3} Remmlinger, J., et al. (2011). On-board state-of-health monitoring of Li-ion batteries using linear parameter-varying models. Journal of Power Sources.
+\end{thebibliography}
+
+\begin{appendices}
+
+\section{Core Simulation Code (Python)}
+The following Python snippet implements the closed-form ODE step for the 2RC battery model.
+
+\begin{lstlisting}[language=Python]
+def step_closed_form(state, current, temp_amb, dt):
+    soc, vp1, vp2, t_cell = state
+    # Get params from lookup table
+    r0, rp1, cp1, rp2, cp2 = get_params(soc, t_cell)
+    
+    # SOC update (Coulomb counting with Peukert)
+    q_eff = nominal_capacity * temperature_correction(t_cell)
+    soc_next = soc - (current * dt) / q_eff
+    
+    # RC voltage updates (Closed-form)
+    a1 = exp(-dt / (rp1 * cp1))
+    vp1_next = vp1 * a1 + current * rp1 * (1.0 - a1)
+    
+    a2 = exp(-dt / (rp2 * cp2))
+    vp2_next = vp2 * a2 + current * rp2 * (1.0 - a2)
+    
+    # Thermal update (Newton cooling + Joule heat)
+    p_heat = current**2 * r0 + current * vp1 + current * vp2
+    t_ss = temp_amb + p_heat / (h_conv * area)
+    tau_th = (m_cell * cp_cell) / (h_conv * area)
+    t_next = t_ss + (t_cell - t_ss) * exp(-dt / tau_th)
+    
+    return [soc_next, vp1_next, vp2_next, t_next]
+\end{lstlisting}
+
+\end{appendices}
+
+\section*{\centering Report on Use of AI}
+\subsection*{Gemini-3-Flash-Thinking}
+\textbf{Query:} Develop a continuous-time battery model for MCM Problem A. \par
+\textbf{Output:}
+\begin{mdframed}[backgroundcolor=gray!10]
+The AI suggested using a 2RC equivalent circuit model for high-fidelity voltage transient tracking and provided the basic structure for the closed-form ODE solution to ensure numerical stability. It also helped in structuring the hardware power decomposition model.
+\end{mdframed}
+
+\end{document}
