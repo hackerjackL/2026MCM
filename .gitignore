@@ -1,6 +1,13 @@
 # Data
 data/raw/
 松下数据集.zip
+Panasonic 18650PF Data/
+Multi-Stage-Lithium-Ion-Battery-Aging-Dataset-Analysis-main/
+dianli/
+*.zip
+*.csv
+*.xlsx
+*.mat
 
 # Python
 __pycache__/
